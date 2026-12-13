@@ -1,45 +1,126 @@
-# Magpie Lens
+<div align="center">
 
-Magpie Lens 是一个 Windows 桌面小工具，用来查看 Codex Desktop 的本机用量。它提供会话状态栏、最近会话固定选择和用量历史看板。
+<h1>Magpie Lens</h1>
+
+<p>在 Windows 上查看 Codex Desktop 的会话状态、Token 用量与历史趋势。</p>
+
+<p>
+  <a href="https://github.com/Kun999Liu/magpie-lens/releases/latest"><img src="https://img.shields.io/github/v/release/Kun999Liu/magpie-lens?style=flat-square&amp;color=8B5CF6" alt="最新发布版本"></a>
+  <a href="#快速开始"><img src="https://img.shields.io/badge/Windows-10%2B-0078D4?style=flat-square" alt="支持 Windows 10 及更新版本"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-14B8A6?style=flat-square" alt="MIT 许可证"></a>
+</p>
+
+<p>
+  <a href="https://github.com/Kun999Liu/magpie-lens/releases/latest"><strong>下载最新版</strong></a>
+  &nbsp;·&nbsp; <a href="#快速开始">快速开始</a>
+  &nbsp;·&nbsp; <a href="#功能">功能</a>
+  &nbsp;·&nbsp; <a href="#从源码构建">构建指南</a>
+  &nbsp;·&nbsp; <a href="https://github.com/Kun999Liu/magpie-lens/issues">问题反馈</a>
+</p>
+
+</div>
+
+<p align="center">
+  <img src="docs/assets/dashboard.png" width="1000" alt="Magpie Lens 用量看板，展示 Token 指标、最近七日趋势、模型分布和会话选择">
+</p>
+
+<p align="center"><sub>v1.0.0 真实界面预览，使用示例数据。</sub></p>
+
+## 快速开始
+
+1. 从最新发布页下载 Windows ZIP 压缩包。[前往 Releases](https://github.com/Kun999Liu/magpie-lens/releases/latest)
+2. 解压后双击 `MagpieLens.exe`，打开用量看板。
+3. 在看板中查看用量与最近会话，选择会话后点击「固定所选」供状态栏跟踪，点击「自动跟随」恢复默认行为。
+
+| 项目 | 说明 |
+| --- | --- |
+| 运行环境 | Windows 10 或更新版本、.NET Framework 4.x |
+| 数据来源 | 本机 Magpie 用量日志与 Codex 会话记录 |
+| 发布附件 | Windows ZIP、独立 EXE、`SHA256SUMS.txt` |
+| 托盘操作 | 关闭看板后收起到系统托盘，右键图标可重新打开看板或退出程序 |
+
+> 用量统计依赖本机已有的 Magpie `usage.jsonl` 和 Codex 会话记录。自定义路径见下方「数据与隐私」。
 
 ## 功能
 
-- 看板显示 Token 总量、成功请求数、输出速度、缓存命中率和首 Token 延迟。
-- 7 日、30 日和全部记录视图展示输入、缓存读取与输出趋势，并按模型列出用量。
-- 选择最近会话可查看单独统计，再固定该会话供底部状态栏跟踪；选择自动跟随可恢复默认行为。
-- 状态栏位于 Codex 输入区上方，显示当前会话的速度、Token 与缓存、总耗时和上下文占用，点击指标可展开详细信息。
-- 支持浅色、深色、窄窗口与高分屏布局。托盘菜单可以重开看板、固定会话、显示或隐藏状态栏、退出程序。
+| 功能 | 可以查看或操作的内容 |
+| --- | --- |
+| **用量看板** | Token 总量、成功请求数、输出速度、缓存命中率和首 Token 延迟 |
+| **历史趋势** | 最近 7 日、30 日或全部记录中的输入、缓存读取与输出变化，以及按模型汇总的用量 |
+| **会话选择** | 查看最近会话的独立统计、固定会话跟踪，或自动跟随当前会话 |
+| **会话状态栏** | 在 Codex 输入区上方查看速度、Token 与缓存、总耗时和上下文占用，点击指标展开详情 |
+| **桌面适配** | 浅色与深色、窄窗口、高分屏布局，以及托盘中的状态栏显隐和会话切换 |
+
+### 状态栏与详情
+
+<p align="center">
+  <img src="docs/assets/status-strip.png" width="900" alt="状态栏展示输出速度、Token、缓存命中、总耗时和上下文占用，点击 Token 展开用量明细">
+</p>
+
+<p align="center"><sub>v1.0.0 浅色状态栏与 Token 详情，使用示例数据。</sub></p>
 
 ## 数据与隐私
 
-应用只读取本机 Magpie 用量日志、Codex 会话数据库和少量显示布局设置。数据库以只读模式打开，应用不访问登录凭据，不联网，也不保存会话提示词或回复内容。
+Magpie Lens 离线运行，在本机读取并计算统计，Codex 会话数据库以只读模式打开。数据来源包含用量日志、会话数据库、数据库指向的会话事件文件，以及显示布局设置。
 
-输入 Token 按 `in + cache_read + cache_write` 汇总。缓存命中率按 `cache_read / 输入 Token` 计算。输出 Token 使用日志中的 `out` 字段。看板中的输出速度按有有效耗时的请求合并计算，首 Token 显示中位数。
+### 默认路径
 
-默认用量日志路径是 `%USERPROFILE%\.config\magpie\usage.jsonl`。设置 `XDG_CONFIG_HOME` 时，日志从该目录下的 `magpie\usage.jsonl` 读取。若文件位于其他位置，可执行：
+| 数据 | 默认位置 | 自定义方式 |
+| --- | --- | --- |
+| Magpie 用量日志 | `%USERPROFILE%\.config\magpie\usage.jsonl` | `XDG_CONFIG_HOME` 或 `--usage-log` |
+| Codex 会话数据库 | `%USERPROFILE%\.codex` 下的 `thread_history_*.sqlite` 与 `state_*.sqlite` | `CODEX_HOME` 或 `CODEX_SQLITE_HOME` |
+| Codex 布局设置 | `%USERPROFILE%\.codex\.codex-global-state.sqlite` | `CODEX_HOME` |
+| 会话 Token 与上下文事件 | 会话数据库中 `rollout_path` 指向的 JSONL 文件 | 跟随数据库中的文件路径 |
+
+设置 `XDG_CONFIG_HOME` 后，用量日志从该目录下的 `magpie\usage.jsonl` 读取。`CODEX_HOME` 指定 Codex 根目录，`CODEX_SQLITE_HOME` 可单独指定会话数据库目录。
+
+用量日志位于其他位置时，可在 PowerShell 中指定文件路径。
 
 ```powershell
 .\MagpieLens.exe --usage-log "D:\path\usage.jsonl"
 ```
 
-会话读取 `%USERPROFILE%\.codex` 下的 `thread_history_*.sqlite` 和 `state_*.sqlite`。设置 `CODEX_HOME` 或 `CODEX_SQLITE_HOME` 时会使用对应目录。
+<details>
+<summary>统计指标的计算方式</summary>
 
-## 运行与构建
+| 指标 | 计算方式 |
+| --- | --- |
+| 输入 Token | `in + cache_read + cache_write` |
+| 输出 Token | 日志中的 `out` 字段 |
+| 缓存命中率 | `cache_read / 输入 Token` |
+| 看板输出速度 | 合并有有效耗时的请求后计算 |
+| 首 Token 延迟 | 使用中位数 |
 
-直接运行 `MagpieLens.exe` 即可。关闭看板窗口会将其收起到系统托盘，右键托盘图标可以重新打开或退出。
+</details>
 
-需要 Windows 10 或更新版本，以及系统自带的 .NET Framework 4.x。用 Windows PowerShell 在此目录运行 `.\Build.ps1` 可重新生成 `MagpieLens.exe`。运行 `.\Build.ps1 -Test` 会执行项目自带的检查。
+## 从源码构建
 
-## 下载
+在 64 位 Windows 上，使用 Windows PowerShell 进入源码目录。
 
-从 [Releases](https://github.com/Kun999Liu/magpie-lens/releases/latest) 下载最新的 Windows 可执行文件。也可以下载此仓库的源码，使用上面的构建步骤生成程序。
+```powershell
+git clone https://github.com/Kun999Liu/magpie-lens.git
+cd magpie-lens
+.\Build.ps1
+```
 
-## 许可证
+构建产物为项目目录中的 `MagpieLens.exe`。构建脚本使用系统的 .NET Framework 4.x 编译器和 WPF 程序集。
 
-本项目采用 MIT 许可证，详见 [LICENSE](LICENSE)。
+执行项目自带的检查并重新构建程序。
+
+```powershell
+.\Build.ps1 -Test
+```
+
+## 已知限制
+
+`v1.0.0` 状态栏通过窗口底部的固定偏移定位，输入框高度或窗口布局大幅变化时，位置可能偏离输入区。
 
 ## 相近项目
 
 Magpie Lens 的功能方向参考了 Codex Pulse 的本地会话选择、额度与用量面板，以及 Agent Speed 的轻量实时速度监控。Magpie Lens 保留 Windows 原生状态栏并加入本地历史趋势。
 
 [Codex Pulse](https://github.com/hzh030430/codex-pulse) · [Agent Speed](https://github.com/zoefix/agent-speed) · [Claude Code Usage Monitor](https://github.com/CodeZeno/Claude-Code-Usage-Monitor)
+
+## 许可证
+
+本项目采用 MIT 许可证。[查看 LICENSE](LICENSE)
