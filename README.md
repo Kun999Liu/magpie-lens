@@ -30,6 +30,14 @@ Magpie Lens 是一个 Windows 桌面小工具，用来查看 Codex Desktop 的�
 
 需要 Windows 10 或更新版本，以及系统自带的 .NET Framework 4.x。用 Windows PowerShell 在此目录运行 `.\Build.ps1` 可重新生成 `MagpieLens.exe`。运行 `.\Build.ps1 -Test` 会执行项目自带的检查。
 
+## 下载
+
+从 [Releases](https://github.com/Kun999Liu/magpie-lens/releases/latest) 下载最新的 Windows 可执行文件。也可以下载此仓库的源码，使用上面的构建步骤生成程序。
+
+## 许可证
+
+本项目采用 MIT 许可证，详见 [LICENSE](LICENSE)。
+
 ## 相近项目
 
 Magpie Lens 的功能方向参考了 Codex Pulse 的本地会话选择、额度与用量面板，以及 Agent Speed 的轻量实时速度监控。Magpie Lens 保留 Windows 原生状态栏并加入本地历史趋势。
