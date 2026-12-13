@@ -1,0 +1,9 @@
+# Local build output
+/MagpieLens.exe
+*.pdb
+
+# Local usage logs and session databases
+*.jsonl
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
