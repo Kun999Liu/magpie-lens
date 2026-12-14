@@ -8,6 +8,8 @@ using System.Windows.Media;
 
 internal sealed class ChartPeriod
 {
+    internal readonly DateTime Start;
+    internal readonly DateTime End;
     internal readonly string Label;
     internal readonly string DetailLabel;
     internal readonly long UncachedInput;
@@ -15,8 +17,11 @@ internal sealed class ChartPeriod
     internal readonly long Output;
     internal readonly int Requests;
 
-    private ChartPeriod(string label, string detailLabel, long uncachedInput, long cachedInput, long output, int requests)
+    private ChartPeriod(DateTime start, DateTime end, string label, string detailLabel,
+        long uncachedInput, long cachedInput, long output, int requests)
     {
+        Start = start;
+        End = end;
         Label = label;
         DetailLabel = detailLabel;
         UncachedInput = uncachedInput;
@@ -25,12 +30,13 @@ internal sealed class ChartPeriod
         Requests = requests;
     }
 
-    internal static ChartPeriod From(string label, UsageTotals total, string detailLabel = null)
+    internal static ChartPeriod From(DateTime start, DateTime end, string label,
+        UsageTotals total, string detailLabel = null)
     {
         total = total ?? new UsageTotals();
         long input = Math.Max(0, total.Input);
         long cached = Math.Max(0, Math.Min(input, total.Cached));
-        return new ChartPeriod(label ?? "", detailLabel ?? label ?? "", input - cached, cached,
+        return new ChartPeriod(start, end, label ?? "", detailLabel ?? label ?? "", input - cached, cached,
             Math.Max(0, total.Output), Math.Max(0, total.Count));
     }
 
@@ -49,6 +55,7 @@ internal sealed class TrendChart : FrameworkElement
     private static readonly Brush GridBrush = FrozenBrush("#2B2E36");
     private static readonly Brush AxisBrush = FrozenBrush("#858894");
     private static readonly Brush HoverBrush = FrozenBrush("#232832");
+    private static readonly Brush SelectedBrush = FrozenBrush("#302B42");
     private static readonly Brush TooltipBrush = FrozenBrush("#292D35");
     private static readonly Brush TooltipBorderBrush = FrozenBrush("#414650");
     private static readonly Brush PrimaryTextBrush = FrozenBrush("#ECEEF2");
@@ -59,6 +66,19 @@ internal sealed class TrendChart : FrameworkElement
 
     private IList<ChartPeriod> periods = new List<ChartPeriod>();
     private int hovered = -1;
+    private DateTime? selectedPeriodStart;
+
+    internal event Action<ChartPeriod> PeriodSelected;
+
+    internal DateTime? SelectedPeriodStart
+    {
+        get { return selectedPeriodStart; }
+        set
+        {
+            selectedPeriodStart = value;
+            InvalidateVisual();
+        }
+    }
 
     internal IList<ChartPeriod> Periods
     {
@@ -101,6 +121,18 @@ internal sealed class TrendChart : FrameworkElement
         }
     }
 
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs args)
+    {
+        base.OnMouseLeftButtonDown(args);
+        int index = IndexAt(args.GetPosition(this));
+        if (index < 0 || index >= periods.Count || periods[index] == null)
+            return;
+        Action<ChartPeriod> handler = PeriodSelected;
+        if (handler != null)
+            handler(periods[index]);
+        args.Handled = true;
+    }
+
     protected override void OnRender(DrawingContext drawing)
     {
         base.OnRender(drawing);
@@ -111,7 +143,7 @@ internal sealed class TrendChart : FrameworkElement
 
         drawing.DrawRectangle(TransparentBrush, null, new Rect(0, 0, width, height));
         var plot = PlotBounds(width, height);
-        DrawHoveredColumn(drawing, plot);
+        DrawColumnHighlights(drawing, plot);
         long maximum = periods.Count == 0 ? 0 : periods.Max(period => period == null ? 0 : period.Total);
         if (maximum <= 0)
             DrawEmptyState(drawing, plot);
@@ -126,15 +158,27 @@ internal sealed class TrendChart : FrameworkElement
             DrawTooltip(drawing, plot, hovered, periods[hovered]);
     }
 
-    private void DrawHoveredColumn(DrawingContext drawing, Rect plot)
+    private void DrawColumnHighlights(DrawingContext drawing, Rect plot)
     {
-        if (hovered < 0 || hovered >= periods.Count || periods[hovered] == null)
+        if (periods.Count == 0)
             return;
         double step = plot.Width / periods.Count;
-        double inset = Math.Min(1, step / 4);
-        drawing.DrawRoundedRectangle(HoverBrush, null,
-            new Rect(plot.Left + step * hovered + inset, plot.Top,
-                Math.Max(0, step - inset * 2), plot.Height + 27), 4, 4);
+        for (int index = 0; index < periods.Count; index++)
+        {
+            ChartPeriod period = periods[index];
+            if (period == null)
+                continue;
+            bool selected = selectedPeriodStart.HasValue && period.Start == selectedPeriodStart.Value;
+            bool isHovered = hovered == index;
+            if (!selected && !isHovered)
+                continue;
+            double inset = Math.Min(1, step / 4);
+            var rect = new Rect(plot.Left + step * index + inset, plot.Top,
+                Math.Max(0, step - inset * 2), plot.Height + 27);
+            drawing.DrawRoundedRectangle(selected ? SelectedBrush : HoverBrush, null, rect, 4, 4);
+            if (selected)
+                drawing.DrawRoundedRectangle(null, new Pen(UncachedBrush, 1), rect, 4, 4);
+        }
     }
 
     private void DrawGrid(DrawingContext drawing, Rect plot, double maximum)

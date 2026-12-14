@@ -34,17 +34,23 @@ internal sealed class Dashboard
     private readonly TextBlock pinStatus = new TextBlock();
     private readonly TextBlock rangeSummary = new TextBlock();
     private readonly TextBlock message = new TextBlock();
+    private readonly Button clearFiltersButton = new Button();
     private readonly StackPanel modelRows = new StackPanel();
     private readonly StackPanel sessionRows = new StackPanel();
     private readonly TextBlock[] metricValues = new TextBlock[5];
     private readonly TextBlock[] metricCaptions = new TextBlock[5];
-    private readonly Button[] rangeButtons = new Button[3];
-    private readonly int[] ranges = { 7, 30, 0 };
+    private readonly Button[] rangeButtons = new Button[4];
+    private readonly int[] ranges = { 24, 7, 30, 0 };
     private Task<DashboardSnapshot> pending;
     private DashboardSnapshot snapshot;
     private DataDiagnostics diagnostics;
     private Guid filterThread;
     private Guid pinnedThread;
+    private string filterModel;
+    private DateTime selectedPeriodStart;
+    private DateTime selectedPeriodEnd;
+    private string selectedPeriodLabel;
+    private bool hasSelectedPeriod;
     private int selectedRange = 7;
     private bool closing;
 
@@ -55,6 +61,7 @@ internal sealed class Dashboard
         this.pin = pin;
         window = BuildWindow();
         ElementHost.EnableModelessKeyboardInterop(window);
+        trendChart.PeriodSelected += OnTrendPeriodSelected;
         refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         refreshTimer.Tick += OnRefreshTick;
         window.Closing += OnWindowClosing;
@@ -283,6 +290,7 @@ internal sealed class Dashboard
         var top = new Grid { Margin = new Thickness(0, 0, 0, 8) };
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         rangeSummary.Text = "输出 Token 与缓存使用";
         rangeSummary.Foreground = SecondaryBrush;
         rangeSummary.FontSize = 12;
@@ -290,23 +298,50 @@ internal sealed class Dashboard
         rangeSummary.TextTrimming = TextTrimming.CharacterEllipsis;
         rangeSummary.Margin = new Thickness(0, 0, 8, 0);
         top.Children.Add(rangeSummary);
+        clearFiltersButton.Content = "清除筛选";
+        clearFiltersButton.Width = 72;
+        clearFiltersButton.Height = 29;
+        clearFiltersButton.FontSize = 11;
+        clearFiltersButton.Padding = new Thickness(7, 0, 7, 0);
+        clearFiltersButton.Background = PanelRaisedBrush;
+        clearFiltersButton.Foreground = SecondaryBrush;
+        clearFiltersButton.BorderThickness = new Thickness(0);
+        clearFiltersButton.FontWeight = FontWeights.SemiBold;
+        clearFiltersButton.Cursor = System.Windows.Input.Cursors.Hand;
+        clearFiltersButton.Focusable = true;
+        clearFiltersButton.HorizontalContentAlignment = HorizontalAlignment.Center;
+        clearFiltersButton.VerticalContentAlignment = VerticalAlignment.Center;
+        clearFiltersButton.Template = ButtonTemplate();
+        clearFiltersButton.Margin = new Thickness(0, 0, 6, 0);
+        clearFiltersButton.ToolTip = "清除时间段、模型和会话筛选";
+        clearFiltersButton.Click += OnClearFiltersClick;
+        Grid.SetColumn(clearFiltersButton, 1);
+        top.Children.Add(clearFiltersButton);
         var rangesPanel = new StackPanel {
             Orientation = Orientation.Horizontal,
             HorizontalAlignment = HorizontalAlignment.Right
         };
-        string[] labels = { "7 日", "30 日", "全部" };
+        string[] labels = { "24 小时", "7 日", "30 日", "全部" };
+        double[] widths = { 64, 48, 52, 48 };
         for (int index = 0; index < ranges.Length; index++)
         {
             int selected = ranges[index];
             var button = StyleButton(labels[index], PanelRaisedBrush, SecondaryBrush,
-                delegate { selectedRange = selected; UpdateDashboard(); }, 53);
+                delegate {
+                    if (selectedRange != selected)
+                    {
+                        selectedRange = selected;
+                        ClearPeriodFilter();
+                    }
+                    UpdateDashboard();
+                }, widths[index]);
             button.Height = 29;
             button.FontSize = 11;
             button.Margin = new Thickness(index == 0 ? 0 : 5, 0, 0, 0);
             rangeButtons[index] = button;
             rangesPanel.Children.Add(button);
         }
-        Grid.SetColumn(rangesPanel, 1);
+        Grid.SetColumn(rangesPanel, 2);
         top.Children.Add(rangesPanel);
         Grid.SetRow(top, 1);
         layout.Children.Add(top);
@@ -548,7 +583,7 @@ internal sealed class Dashboard
         try
         {
             List<UsageRecord> records = UsageHistory.Read(usagePath);
-            List<ChatSession> sessions = chats.ReadRecentSessions(12);
+            List<ChatSession> sessions = chats.ReadRecentSessions(100);
             return new DashboardSnapshot(records, sessions, null);
         }
         catch (IOException) { return new DashboardSnapshot(new List<UsageRecord>(), new List<ChatSession>(), "无法读取 Magpie 用量日志。"); }
@@ -559,8 +594,6 @@ internal sealed class Dashboard
     private void ApplySnapshot(DashboardSnapshot value)
     {
         snapshot = value;
-        if (filterThread != Guid.Empty && !snapshot.Sessions.Any(session => session.ThreadId == filterThread))
-            filterThread = Guid.Empty;
         UpdatePinStatus();
         UpdateDashboard();
         UpdateFooter();
@@ -607,9 +640,12 @@ internal sealed class Dashboard
             rangeButtons[index].Background = ranges[index] == selectedRange ? AccentBrush : PanelRaisedBrush;
             rangeButtons[index].Foreground = ranges[index] == selectedRange ? WindowBrush : SecondaryBrush;
         }
+        bool hasFilters = filterThread != Guid.Empty || !string.IsNullOrEmpty(filterModel) || hasSelectedPeriod;
+        clearFiltersButton.Visibility = hasFilters ? Visibility.Visible : Visibility.Collapsed;
         if (snapshot == null)
             return;
-        List<UsageRecord> filtered = FilteredRecords();
+        DateTime now = DateTime.Now;
+        List<UsageRecord> filtered = ScopedRecords(true, true, true, now);
         UsageTotals totals = UsageTotals.From(filtered);
         long totalTokens = UsageHistory.AddNonnegative(totals.Input, totals.Output);
         SetMetric(0, totalTokens >= 100000000 ? Compact(totalTokens) : totalTokens.ToString("N0", CultureInfo.CurrentCulture),
@@ -622,30 +658,47 @@ internal sealed class Dashboard
             "缓存读取 ÷ 输入 Token");
         SetMetric(4, totals.MedianTTFT.HasValue ? FormatMilliseconds(totals.MedianTTFT.Value) : "—", "首 Token 延迟中位数");
         rangeSummary.Text = GetRangeTitle(filtered.Count, totals);
-        trendChart.Periods = BuildPeriods(filtered);
-        UpdateModels(filtered);
-        UpdateRecentSessions();
+        rangeSummary.ToolTip = rangeSummary.Text;
+        trendChart.Periods = BuildPeriods(ScopedRecords(true, true, false, now), now);
+        trendChart.SelectedPeriodStart = hasSelectedPeriod ? (DateTime?)selectedPeriodStart : null;
+        UpdateModels(ScopedRecords(false, true, true, now));
+        UpdateRecentSessions(ScopedRecords(true, false, true, now));
         trendChart.InvalidateVisual();
     }
 
-    private List<UsageRecord> FilteredRecords()
+    private List<UsageRecord> ScopedRecords(bool includeModel, bool includeSession, bool includePeriod, DateTime now)
     {
         IEnumerable<UsageRecord> records = snapshot.Records;
-        if (filterThread != Guid.Empty)
+        if (includeModel && !string.IsNullOrEmpty(filterModel))
+            records = records.Where(record => String.Equals(
+                string.IsNullOrWhiteSpace(record.Model) ? "未知模型" : record.Model,
+                filterModel, StringComparison.Ordinal));
+        if (includeSession && filterThread != Guid.Empty)
             records = records.Where(record => record.ThreadId == filterThread);
-        if (selectedRange > 0)
+        if (selectedRange == 24)
         {
-            DateTime first = DateTime.Today.AddDays(1 - selectedRange);
-            records = records.Where(record => record.Time.Date >= first && record.Time.Date <= DateTime.Today);
+            DateTime firstHour = now.AddHours(-24);
+            records = records.Where(record => record.Time >= firstHour && record.Time <= now);
         }
+        else if (selectedRange > 0)
+        {
+            DateTime first = now.Date.AddDays(1 - selectedRange);
+            DateTime end = now.Date.AddDays(1);
+            records = records.Where(record => record.Time >= first && record.Time < end);
+        }
+        if (includePeriod && hasSelectedPeriod)
+            records = records.Where(record => record.Time >= selectedPeriodStart && record.Time < selectedPeriodEnd);
         return records.ToList();
     }
 
-    private List<ChartPeriod> BuildPeriods(List<UsageRecord> records)
+    private List<ChartPeriod> BuildPeriods(List<UsageRecord> records, DateTime now)
     {
+        if (selectedRange == 24)
+            return BuildHourlyPeriods(records, now);
+
         if (selectedRange > 0)
         {
-            DateTime first = DateTime.Today.AddDays(1 - selectedRange);
+            DateTime first = now.Date.AddDays(1 - selectedRange);
             var daily = records.GroupBy(record => record.Time.Date).ToDictionary(group => group.Key, TotalFor);
             var periods = new List<ChartPeriod>();
             for (int day = 0; day < selectedRange; day++)
@@ -653,19 +706,20 @@ internal sealed class Dashboard
                 DateTime date = first.AddDays(day);
                 UsageTotals total;
                 if (!daily.TryGetValue(date, out total)) total = new UsageTotals();
-                periods.Add(ChartPeriod.From(date.ToString("MM/dd", CultureInfo.CurrentCulture), total,
-                    date.ToString("yyyy/MM/dd", CultureInfo.CurrentCulture)));
+                periods.Add(ChartPeriod.From(date, date.AddDays(1), date.ToString("MM/dd", CultureInfo.CurrentCulture),
+                    total, date.ToString("yyyy/MM/dd", CultureInfo.CurrentCulture)));
             }
             return periods;
         }
 
-        DateTime today = DateTime.Today;
+        DateTime today = now.Date;
         DateTime earliest = records.Count == 0 ? today : records.Min(record => record.Time.Date);
         if ((today - earliest).TotalDays > 60)
         {
             return records.GroupBy(record => new DateTime(record.Time.Year, record.Time.Month, 1))
                 .OrderBy(group => group.Key)
-                .Select(group => ChartPeriod.From(group.Key.ToString("yy/MM", CultureInfo.CurrentCulture), TotalFor(group),
+                .Select(group => ChartPeriod.From(group.Key, group.Key.AddMonths(1),
+                    group.Key.ToString("yy/MM", CultureInfo.CurrentCulture), TotalFor(group),
                     group.Key.ToString("yyyy/MM", CultureInfo.CurrentCulture)))
                 .ToList();
         }
@@ -675,10 +729,31 @@ internal sealed class Dashboard
         {
             UsageTotals total;
             if (!allDaily.TryGetValue(day, out total)) total = new UsageTotals();
-            result.Add(ChartPeriod.From(day.ToString("MM/dd", CultureInfo.CurrentCulture), total,
-                day.ToString("yyyy/MM/dd", CultureInfo.CurrentCulture)));
+            result.Add(ChartPeriod.From(day, day.AddDays(1), day.ToString("MM/dd", CultureInfo.CurrentCulture),
+                total, day.ToString("yyyy/MM/dd", CultureInfo.CurrentCulture)));
         }
         return result;
+    }
+
+    internal static List<ChartPeriod> BuildHourlyPeriods(IEnumerable<UsageRecord> records, DateTime now)
+    {
+        DateTime first = now.AddHours(-24);
+        var hourly = records.Where(record => record.Time >= first && record.Time <= now)
+            .GroupBy(record => Math.Min(23,
+                (int)((record.Time - first).Ticks / TimeSpan.TicksPerHour)))
+            .ToDictionary(group => group.Key, TotalFor);
+        var periods = new List<ChartPeriod>();
+        for (int index = 0; index < 24; index++)
+        {
+            DateTime start = first.AddHours(index);
+            DateTime detailEnd = index == 23 ? now : start.AddHours(1);
+            DateTime end = index == 23 ? now.AddTicks(1) : detailEnd;
+            UsageTotals total;
+            if (!hourly.TryGetValue(index, out total)) total = new UsageTotals();
+            periods.Add(ChartPeriod.From(start, end, start.ToString("HH", CultureInfo.CurrentCulture), total,
+                string.Format(CultureInfo.CurrentCulture, "{0:yyyy/MM/dd HH:mm}–{1:yyyy/MM/dd HH:mm}", start, detailEnd)));
+        }
+        return periods;
     }
 
     private static UsageTotals TotalFor(IEnumerable<UsageRecord> records)
@@ -688,9 +763,57 @@ internal sealed class Dashboard
 
     private string GetRangeTitle(int count, UsageTotals totals)
     {
-        string scope = selectedRange == 7 ? "近 7 日" : selectedRange == 30 ? "近 30 日" : "全部记录";
-        return string.Format(CultureInfo.CurrentCulture, "{0} · {1:N0} 次请求 · 缓存读取 {2}",
-            scope, count, totals.Cached.ToString("N0", CultureInfo.CurrentCulture));
+        string scope = selectedRange == 24 ? "近 24 小时" : selectedRange == 7 ? "近 7 日"
+            : selectedRange == 30 ? "近 30 日" : "全部记录";
+        var filters = new List<string>();
+        if (!string.IsNullOrEmpty(filterModel)) filters.Add(filterModel);
+        if (hasSelectedPeriod) filters.Add(selectedPeriodLabel);
+        if (filterThread != Guid.Empty)
+        {
+            ChatSession session = snapshot.Sessions.FirstOrDefault(item => item.ThreadId == filterThread);
+            filters.Add("会话：" + Truncate(session == null ? "指定会话" : session.Title, 20));
+        }
+        string filterText = filters.Count == 0 ? "" : " · " + string.Join(" · ", filters);
+        return string.Format(CultureInfo.CurrentCulture, "{0} · {1:N0} 次请求 · 缓存读取 {2}{3}",
+            scope, count, totals.Cached.ToString("N0", CultureInfo.CurrentCulture), filterText);
+    }
+
+    private void OnTrendPeriodSelected(ChartPeriod period)
+    {
+        if (period == null)
+            return;
+        if (hasSelectedPeriod && selectedPeriodStart == period.Start && selectedPeriodEnd == period.End)
+        {
+            ClearPeriodFilter();
+            message.Text = "已清除时间段筛选。";
+        }
+        else
+        {
+            selectedPeriodStart = period.Start;
+            selectedPeriodEnd = period.End;
+            selectedPeriodLabel = period.DetailLabel;
+            hasSelectedPeriod = true;
+            message.Text = "已按 " + period.DetailLabel + " 筛选用量。";
+        }
+        UpdateDashboard();
+    }
+
+    private void OnClearFiltersClick(object sender, RoutedEventArgs args)
+    {
+        filterThread = Guid.Empty;
+        filterModel = null;
+        ClearPeriodFilter();
+        message.Text = "已清除模型、会话和时间段筛选。";
+        UpdateDashboard();
+    }
+
+    private void ClearPeriodFilter()
+    {
+        hasSelectedPeriod = false;
+        selectedPeriodStart = default(DateTime);
+        selectedPeriodEnd = default(DateTime);
+        selectedPeriodLabel = null;
+        trendChart.SelectedPeriodStart = null;
     }
 
     private void UpdateModels(List<UsageRecord> records)
@@ -719,7 +842,8 @@ internal sealed class Dashboard
         title.Children.Add(new TextBlock {
             Text = model.Name,
             FontSize = 12,
-            FontWeight = FontWeights.Medium,
+            FontWeight = string.Equals(filterModel, model.Name, StringComparison.Ordinal)
+                ? FontWeights.SemiBold : FontWeights.Medium,
             Foreground = TextBrush,
             TextTrimming = TextTrimming.CharacterEllipsis
         });
@@ -745,20 +869,56 @@ internal sealed class Dashboard
             CornerRadius = new CornerRadius(3)
         });
         row.Children.Add(track);
-        return row;
+        var button = new Button {
+            Content = row,
+            ToolTip = model.Name + " · " + model.Tokens.ToString("N0", CultureInfo.CurrentCulture) + " tok · 点击筛选",
+            Background = string.Equals(filterModel, model.Name, StringComparison.Ordinal) ? PanelRaisedBrush : Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(8, 6, 8, 6),
+            Margin = new Thickness(-8, -6, -8, 4),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Template = ButtonTemplate(),
+            Cursor = System.Windows.Input.Cursors.Hand,
+            Focusable = true
+        };
+        button.Click += delegate {
+            filterModel = string.Equals(filterModel, model.Name, StringComparison.Ordinal) ? null : model.Name;
+            UpdateDashboard();
+            message.Text = string.IsNullOrEmpty(filterModel) ? "已清除模型筛选。" : "已按模型筛选。";
+        };
+        return button;
     }
 
-    private void UpdateRecentSessions()
+    private void UpdateRecentSessions(List<UsageRecord> records)
     {
         sessionRows.Children.Clear();
-        sessionRows.Children.Add(BuildSessionRow(null));
+        sessionRows.Children.Add(BuildSessionRow(null, 0));
         if (snapshot.Sessions.Count == 0)
             sessionRows.Children.Add(EmptyState("没有找到可用的 Codex 会话。"));
-        foreach (ChatSession session in snapshot.Sessions.Take(8))
-            sessionRows.Children.Add(BuildSessionRow(session));
+        Dictionary<Guid, long> sessionTokens = records.GroupBy(record => record.ThreadId)
+            .ToDictionary(group => group.Key, group => group.Aggregate(0L, (sum, record) =>
+                UsageHistory.AddNonnegative(sum, UsageHistory.AddNonnegative(record.Input, record.Output))));
+        List<ChatSession> sessions = snapshot.Sessions
+            .OrderByDescending(item => sessionTokens.ContainsKey(item.ThreadId) ? sessionTokens[item.ThreadId] : 0)
+            .ThenByDescending(item => item.UpdatedAtMs ?? 0).Take(30).ToList();
+        if (filterThread != Guid.Empty && sessions.All(item => item.ThreadId != filterThread))
+        {
+            ChatSession selected = snapshot.Sessions.FirstOrDefault(item => item.ThreadId == filterThread);
+            if (selected != null)
+            {
+                sessions.RemoveAt(sessions.Count - 1);
+                sessions.Insert(0, selected);
+            }
+        }
+        foreach (ChatSession session in sessions)
+        {
+            long tokens;
+            if (!sessionTokens.TryGetValue(session.ThreadId, out tokens)) tokens = 0;
+            sessionRows.Children.Add(BuildSessionRow(session, tokens));
+        }
     }
 
-    private UIElement BuildSessionRow(ChatSession session)
+    private UIElement BuildSessionRow(ChatSession session, long tokenTotal)
     {
         Guid id = session == null ? Guid.Empty : session.ThreadId;
         string title = session == null ? "全部会话" : string.IsNullOrWhiteSpace(session.Title) ? "未命名会话" : session.Title;
@@ -785,15 +945,22 @@ internal sealed class Dashboard
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
         content.Children.Add(labels);
-        var time = new TextBlock {
-            Text = updated,
+        var sessionStats = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right };
+        sessionStats.Children.Add(new TextBlock {
+            Text = session == null ? "" : Compact(tokenTotal) + " tok",
             FontSize = 11,
+            Foreground = SecondaryBrush,
+            TextAlignment = TextAlignment.Right
+        });
+        sessionStats.Children.Add(new TextBlock {
+            Text = updated,
+            FontSize = 10,
             Foreground = MutedBrush,
-            VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(8, 2, 0, 0)
-        };
-        Grid.SetColumn(time, 1);
-        content.Children.Add(time);
+            TextAlignment = TextAlignment.Right,
+            Margin = new Thickness(0, 2, 0, 0)
+        });
+        Grid.SetColumn(sessionStats, 1);
+        content.Children.Add(sessionStats);
         var button = new Button {
             Content = content,
             ToolTip = title,
@@ -807,9 +974,9 @@ internal sealed class Dashboard
             Tag = id
         };
         button.Click += delegate {
-            filterThread = id;
+            filterThread = filterThread == id ? Guid.Empty : id;
             UpdateDashboard();
-            message.Text = id == Guid.Empty ? "显示全部会话记录。" : "已筛选所选会话。";
+            message.Text = filterThread == Guid.Empty ? "已清除会话筛选。" : "已筛选所选会话。";
         };
         return button;
     }

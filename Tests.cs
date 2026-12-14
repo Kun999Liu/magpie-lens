@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -17,7 +18,7 @@ internal static class Tests
         Action[] tests = { SelectsLatestValidRequestForChat, UsesNativeSessionId, ComputesStreamRate,
             IncludesTimedReasoning, HandlesBufferedReplies, LabelsMissingStreamTiming, HandlesPartialLines,
             FormatsUsageRowAndDetails, KeepsUnknownValuesDistinctFromZero, DocksBadgeOutsideHost, CentersWithinChatPane,
-            DiagnosesMissingDataSources, TurnUsageTests.Run, StatusStripTests.Run };
+            DiagnosesMissingDataSources, BuildsCompleteRolling24HourPeriods, TurnUsageTests.Run, StatusStripTests.Run };
         foreach (Action test in tests)
         {
             try
@@ -191,6 +192,45 @@ internal static class Tests
             Environment.SetEnvironmentVariable("CODEX_SQLITE_HOME", previousSqliteHome);
             Directory.Delete(home, true);
         }
+    }
+
+    private static void BuildsCompleteRolling24HourPeriods()
+    {
+        DateTime now = new DateTime(2026, 12, 14, 13, 37, 0);
+        DateTime first = now.AddHours(-24);
+        var records = new[] {
+            HourlyRecord(first.AddTicks(-1)),
+            HourlyRecord(first),
+            HourlyRecord(first.AddMinutes(30)),
+            HourlyRecord(first.AddHours(1)),
+            HourlyRecord(now.AddMinutes(-10)),
+            HourlyRecord(now),
+            HourlyRecord(now.AddTicks(1))
+        };
+
+        List<ChartPeriod> periods = Dashboard.BuildHourlyPeriods(records, now);
+        Equal(24, periods.Count);
+        Equal(first, periods[0].Start);
+        Equal(first.AddHours(1), periods[0].End);
+        Equal(2, periods[0].Requests);
+        Equal(1, periods[1].Requests);
+        Equal(now.AddHours(-1), periods[23].Start);
+        Equal(now.AddTicks(1), periods[23].End);
+        Equal(2, periods[23].Requests);
+        long requests = 0;
+        long tokens = 0;
+        foreach (ChartPeriod period in periods)
+        {
+            requests += period.Requests;
+            tokens += period.Total;
+        }
+        Equal(5L, requests);
+        Equal(600L, tokens);
+    }
+
+    private static UsageRecord HourlyRecord(DateTime time)
+    {
+        return new UsageRecord(Chat, time, "gpt-5-codex", 100, 0, 20, 0, 0);
     }
 
     private static void DocksBadgeOutsideHost()
