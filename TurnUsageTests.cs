@@ -18,6 +18,8 @@ internal static class TurnUsageTests
             ReadsCompletedAndLiveTurns(directory);
             ReadsChatIdFromLegacySchema(directory);
             ReadsDistinctCallsAndContext(directory);
+            ReadsExtendedPrefixRolloutPaths(directory);
+            IgnoresUnsupportedPathNamespaces(directory);
             TailsPartialWritesAndStopsAtNextTurn(directory);
             SkipsInvalidTimingWindows(directory);
             KeepsMissingMeasurementsUnknown(directory);
@@ -140,6 +142,35 @@ internal static class TurnUsageTests
         Equal(20L, second.Output);
         Equal(15.0, second.Throughput);
         Equal(5L, first.Output);
+    }
+
+    private static void ReadsExtendedPrefixRolloutPaths(string directory)
+    {
+        string path = Path.Combine(directory, "扩展路径.jsonl");
+        File.WriteAllText(path, Begin("extended")
+            + Count(1, Tokens(80, 20, 15), Tokens(80, 20, 15)), Utf8);
+        string extendedPath = @"\\?\" + Path.GetFullPath(path);
+        TurnUsage usage = new TurnUsageReader().Read(Turn(extendedPath, "extended", 0));
+        Equal(80L, usage.Input);
+        Equal(20L, usage.Cached);
+        Equal(15L, usage.Output);
+        Equal(95L, usage.ContextUsed);
+        Equal(200000L, usage.ContextLimit);
+    }
+
+    private static void IgnoresUnsupportedPathNamespaces(string directory)
+    {
+        string path = Path.Combine(directory, "namespace.jsonl");
+        File.WriteAllText(path, Begin("namespace")
+            + Count(1, Tokens(80, 20, 15), Tokens(80, 20, 15)), Utf8);
+        string previousDirectory = Directory.GetCurrentDirectory();
+        try
+        {
+            Directory.SetCurrentDirectory(directory);
+            TurnUsage usage = new TurnUsageReader().Read(Turn(@"\\?\namespace.jsonl", "namespace", 0));
+            Equal(null, usage.Input);
+        }
+        finally { Directory.SetCurrentDirectory(previousDirectory); }
     }
 
     private static void SkipsInvalidTimingWindows(string directory)

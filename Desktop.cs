@@ -6,23 +6,6 @@ using Microsoft.Win32;
 
 internal static class BadgePlacement
 {
-    internal const int AboveComposerOffset = 154;
-
-    internal static Rectangle BottomOf(Rectangle client, Size badge, int dpi)
-    {
-        int margin = Scale(6, dpi);
-        return new Rectangle(client.Left + (client.Width - badge.Width) / 2,
-            client.Bottom - margin - badge.Height, badge.Width, badge.Height);
-    }
-
-    internal static Rectangle AboveComposer(Rectangle client, Size badge, int dpi)
-    {
-        int margin = Scale(6, dpi);
-        int offset = Scale(AboveComposerOffset, dpi);
-        int top = Math.Max(client.Top + margin, client.Bottom - offset - badge.Height);
-        return new Rectangle(client.Left + (client.Width - badge.Width) / 2, top, badge.Width, badge.Height);
-    }
-
     internal static int Scale(int value, int dpi)
     {
         return (int)Math.Round(value * dpi / 96.0, MidpointRounding.AwayFromZero);
@@ -36,6 +19,8 @@ internal sealed class DesktopWindow
     private bool wasCodex;
     private DateTime nextThemeCheck;
     internal bool Dark { get; private set; }
+    internal Rectangle HostBounds { get; private set; }
+    internal Rectangle WorkingArea { get; private set; }
 
     internal bool TryGetForegroundClient(out Rectangle client, out int dpi)
     {
@@ -63,6 +48,11 @@ internal sealed class DesktopWindow
         try { dpi = Math.Max(96, (int)GetDpiForWindow(window)); }
         catch (EntryPointNotFoundException) { }
         client = new Rectangle(origin.X, origin.Y, bounds.Right, bounds.Bottom);
+        NativeRect frame;
+        if (DwmGetWindowFrame(window, 9, out frame, Marshal.SizeOf(typeof(NativeRect))) != 0 && !GetWindowRect(window, out frame))
+            return false;
+        HostBounds = Rectangle.FromLTRB(frame.Left, frame.Top, frame.Right, frame.Bottom);
+        WorkingArea = System.Windows.Forms.Screen.FromHandle(window).WorkingArea;
         if (DateTime.UtcNow >= nextThemeCheck)
         {
             int darkChrome;
@@ -143,6 +133,9 @@ internal sealed class DesktopWindow
     private static extern bool GetClientRect(IntPtr window, out NativeRect rectangle);
 
     [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr window, out NativeRect rectangle);
+
+    [DllImport("user32.dll")]
     private static extern bool ClientToScreen(IntPtr window, ref NativePoint point);
 
     [DllImport("user32.dll")]
@@ -165,4 +158,7 @@ internal sealed class DesktopWindow
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
+
+    [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")]
+    private static extern int DwmGetWindowFrame(IntPtr window, int attribute, out NativeRect value, int size);
 }

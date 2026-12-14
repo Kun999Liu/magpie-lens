@@ -6,6 +6,17 @@ using System.Runtime.InteropServices;
 
 internal static class LensIcon
 {
+    internal static System.Windows.Media.ImageSource CreateSource()
+    {
+        using (Icon icon = Create())
+        {
+            var source = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(icon.Handle,
+                System.Windows.Int32Rect.Empty, System.Windows.Media.Imaging.BitmapSizeOptions.FromWidthAndHeight(32, 32));
+            source.Freeze();
+            return source;
+        }
+    }
+
     internal static Icon Create()
     {
         using (var bitmap = new Bitmap(32, 32, PixelFormat.Format32bppArgb))

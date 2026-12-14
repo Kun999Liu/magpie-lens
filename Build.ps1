@@ -3,8 +3,8 @@ param([switch]$Test, [switch]$Live, [string]$OutputPath, [string]$PreviewPath)
 $ErrorActionPreference = 'Stop'
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $compiler = Join-Path $framework 'csc.exe'
-$sources = @('UsageLedger.cs', 'CodexChats.cs', 'TurnUsage.cs', 'History.cs', 'Desktop.cs', 'ComposerLayout.cs',
-    'StatusView.cs', 'StatusStripWindow.cs', 'StatusGlyphs.cs', 'Dashboard.cs', 'LensIcon.cs', 'Program.cs') |
+$sources = @('UsageLedger.cs', 'CodexChats.cs', 'TurnUsage.cs', 'History.cs', 'Desktop.cs', 'OverlayPlacement.cs', 'ComposerLayout.cs',
+    'StatusView.cs', 'StatusStripWindow.cs', 'StatusGlyphs.cs', 'TrendChart.cs', 'Dashboard.cs', 'LensIcon.cs', 'Program.cs') |
     ForEach-Object { Join-Path $PSScriptRoot $_ }
 $compilerArgs = @('/nologo', '/utf8output', '/codepage:65001', '/optimize+', '/warnaserror+',
     '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll', '/r:System.Web.Extensions.dll', '/r:System.Xaml.dll')

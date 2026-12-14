@@ -14,15 +14,15 @@ using System.Windows.Threading;
 
 internal sealed class Dashboard
 {
-    private static readonly Brush WindowBrush = BrushColor("#0E1220");
-    private static readonly Brush PanelBrush = BrushColor("#171D2D");
-    private static readonly Brush PanelRaisedBrush = BrushColor("#1B2335");
-    private static readonly Brush LineBrush = BrushColor("#283149");
-    private static readonly Brush TextBrush = BrushColor("#F2F5FC");
-    private static readonly Brush SecondaryBrush = BrushColor("#9DA8BF");
-    private static readonly Brush AccentBrush = BrushColor("#A78BFA");
-    private static readonly Brush TealBrush = BrushColor("#49D1C1");
-    private static readonly Brush MutedBrush = BrushColor("#909DB7");
+    private static readonly Brush WindowBrush = BrushColor("#17191E");
+    private static readonly Brush PanelBrush = BrushColor("#202329");
+    private static readonly Brush PanelRaisedBrush = BrushColor("#292C33");
+    private static readonly Brush LineBrush = BrushColor("#343840");
+    private static readonly Brush TextBrush = BrushColor("#F1F2F4");
+    private static readonly Brush SecondaryBrush = BrushColor("#B1B5BE");
+    private static readonly Brush AccentBrush = BrushColor("#AC9BFF");
+    private static readonly Brush TealBrush = BrushColor("#55D6BC");
+    private static readonly Brush MutedBrush = BrushColor("#9297A1");
 
     private readonly string usagePath;
     private readonly CodexChats chats;
@@ -99,10 +99,11 @@ internal sealed class Dashboard
             FontFamily = new FontFamily("Segoe UI, Microsoft YaHei UI"),
             FontSize = 13,
             WindowStartupLocation = WindowStartupLocation.CenterScreen,
-            SnapsToDevicePixels = true
+            SnapsToDevicePixels = true,
+            Icon = LensIcon.CreateSource()
         };
         result.Resources.Add(typeof(ScrollBar), ScrollBarStyle());
-        var root = new Grid { Margin = new Thickness(28, 24, 28, 26) };
+        var root = new Grid { Margin = new Thickness(24, 20, 24, 20) };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -114,12 +115,14 @@ internal sealed class Dashboard
         var content = BuildContent();
         Grid.SetRow(content, 2);
         root.Children.Add(content);
-        var footer = new Grid { Margin = new Thickness(2, 16, 0, 0) };
+        var footer = new Grid { Margin = new Thickness(2, 12, 0, 0) };
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         message.Text = "正在读取本机用量记录。";
         message.FontSize = 11;
         message.Foreground = MutedBrush;
+        message.TextTrimming = TextTrimming.CharacterEllipsis;
+        message.Margin = new Thickness(0, 0, 12, 0);
         footer.Children.Add(message);
         var footerNote = new TextBlock {
             Text = "本地只读 · 数据保留在此电脑",
@@ -137,28 +140,43 @@ internal sealed class Dashboard
 
     private UIElement BuildHeader()
     {
-        var header = new Grid { Margin = new Thickness(0, 0, 0, 22) };
+        var header = new Grid { Margin = new Thickness(0, 0, 0, 16) };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var brand = new DockPanel { VerticalAlignment = VerticalAlignment.Center };
+        var brandIcon = new Border {
+            Width = 42,
+            Height = 42,
+            CornerRadius = new CornerRadius(12),
+            Background = BrushColor("#2C283B"),
+            BorderBrush = BrushColor("#49405F"),
+            BorderThickness = new Thickness(1),
+            Margin = new Thickness(0, 0, 12, 0),
+            Child = Glyph(7, 24, AccentBrush)
+        };
+        DockPanel.SetDock(brandIcon, Dock.Left);
+        brand.Children.Add(brandIcon);
         var title = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         title.Children.Add(new TextBlock {
             Text = "Codex 用量透镜",
-            FontSize = 26,
+            FontSize = 24,
             FontWeight = FontWeights.SemiBold,
-            Foreground = TextBrush
+            Foreground = TextBrush,
+            TextTrimming = TextTrimming.CharacterEllipsis
         });
         pinStatus.FontSize = 12;
         pinStatus.Margin = new Thickness(1, 6, 0, 0);
         pinStatus.TextTrimming = TextTrimming.CharacterEllipsis;
         title.Children.Add(pinStatus);
-        header.Children.Add(title);
+        brand.Children.Add(title);
+        header.Children.Add(brand);
         var actions = new StackPanel {
             Orientation = Orientation.Horizontal,
             VerticalAlignment = VerticalAlignment.Center
         };
-        actions.Children.Add(StyleButton("自动跟随", PanelRaisedBrush, SecondaryBrush, OnAutoClick, 92));
-        var pinButton = StyleButton("固定所选", AccentBrush, WindowBrush, OnPinClick, 92);
-        pinButton.Margin = new Thickness(8, 0, 0, 0);
+        actions.Children.Add(StyleButton("自动跟随", PanelRaisedBrush, SecondaryBrush, OnAutoClick, 86));
+        var pinButton = StyleButton("固定所选", AccentBrush, WindowBrush, OnPinClick, 86);
+        pinButton.Margin = new Thickness(6, 0, 0, 0);
         actions.Children.Add(pinButton);
         Grid.SetColumn(actions, 1);
         header.Children.Add(actions);
@@ -167,7 +185,7 @@ internal sealed class Dashboard
 
     private UIElement BuildMetrics()
     {
-        var row = new Grid { Margin = new Thickness(0, 0, 0, 18) };
+        var row = new Grid { Margin = new Thickness(0, 0, 0, 14) };
         for (int index = 0; index < 5; index++)
         {
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -181,18 +199,27 @@ internal sealed class Dashboard
     private Border BuildMetricCard(int index)
     {
         string[] labels = { "总 Token", "成功请求", "输出速度", "缓存命中", "首 Token" };
+        int[] icons = { 1, 4, 0, 5, 6 };
+        Brush[] colors = { AccentBrush, TealBrush, BrushColor("#80B8FF"), AccentBrush, BrushColor("#FFB56E") };
         var content = new StackPanel();
-        content.Children.Add(new TextBlock {
+        var heading = new DockPanel();
+        var icon = Glyph(icons[index], 14, colors[index]);
+        icon.Margin = new Thickness(0, 0, 6, 0);
+        DockPanel.SetDock(icon, Dock.Left);
+        heading.Children.Add(icon);
+        heading.Children.Add(new TextBlock {
             Text = labels[index],
             FontSize = 12,
-            Foreground = SecondaryBrush
+            Foreground = SecondaryBrush,
+            VerticalAlignment = VerticalAlignment.Center
         });
+        content.Children.Add(heading);
         metricValues[index] = new TextBlock {
             Text = "—",
-            FontSize = 21,
+            FontSize = 20,
             FontWeight = FontWeights.SemiBold,
             Foreground = TextBrush,
-            Margin = new Thickness(0, 8, 0, 4),
+            Margin = new Thickness(0, 7, 0, 3),
             TextTrimming = TextTrimming.CharacterEllipsis
         };
         content.Children.Add(metricValues[index]);
@@ -208,8 +235,8 @@ internal sealed class Dashboard
             BorderBrush = LineBrush,
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(9),
-            Padding = new Thickness(15, 13, 15, 13),
-            Margin = new Thickness(index == 0 ? 0 : 5, 0, index == 4 ? 0 : 5, 0),
+            Padding = new Thickness(12, 11, 12, 11),
+            Margin = new Thickness(index == 0 ? 0 : 4, 0, index == 4 ? 0 : 4, 0),
             Child = content
         };
         return card;
@@ -218,28 +245,29 @@ internal sealed class Dashboard
     private UIElement BuildContent()
     {
         var content = new Grid();
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.9, GridUnitType.Star) });
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1.55, GridUnitType.Star) });
+        content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         var trend = BuildTrendPanel();
-        Grid.SetColumn(trend, 0);
+        Grid.SetRow(trend, 0);
         content.Children.Add(trend);
-        var right = new Grid { Margin = new Thickness(12, 0, 0, 0) };
-        right.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        right.RowDefinitions.Add(new RowDefinition { Height = new GridLength(12) });
-        right.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        var models = BuildListPanel("模型分布", "按 Token 用量排序", modelRows);
-        var sessions = BuildListPanel("最近会话", "选择会话查看单独记录", sessionRows);
-        Grid.SetRow(sessions, 2);
-        right.Children.Add(models);
-        right.Children.Add(sessions);
-        Grid.SetColumn(right, 1);
-        content.Children.Add(right);
+        var lists = new Grid { Margin = new Thickness(0, 12, 0, 0) };
+        lists.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        lists.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var models = BuildListPanel("模型分布", "按 Token 用量排序", modelRows, 9);
+        var sessions = BuildListPanel("最近会话", "选择会话查看单独记录", sessionRows, 10);
+        models.Margin = new Thickness(0, 0, 6, 0);
+        sessions.Margin = new Thickness(6, 0, 0, 0);
+        Grid.SetColumn(sessions, 1);
+        lists.Children.Add(models);
+        lists.Children.Add(sessions);
+        Grid.SetRow(lists, 1);
+        content.Children.Add(lists);
         return content;
     }
 
     private UIElement BuildTrendPanel()
     {
-        var panel = Panel("Token 用量趋势");
+        var panel = Panel("Token 用量趋势", 8);
         var layout = (Grid)panel.Child;
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -254,7 +282,10 @@ internal sealed class Dashboard
         rangeSummary.TextTrimming = TextTrimming.CharacterEllipsis;
         rangeSummary.Margin = new Thickness(0, 0, 8, 0);
         top.Children.Add(rangeSummary);
-        var rangesPanel = new StackPanel { Orientation = Orientation.Horizontal };
+        var rangesPanel = new StackPanel {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
         string[] labels = { "7 日", "30 日", "全部" };
         for (int index = 0; index < ranges.Length; index++)
         {
@@ -277,8 +308,8 @@ internal sealed class Dashboard
             Margin = new Thickness(0, 0, 0, 6)
         };
         AddLegend(legend, "未缓存输入", TrendChart.UncachedBrush);
-        AddLegend(legend, "缓存读取", TealBrush);
-        AddLegend(legend, "输出", AccentBrush);
+        AddLegend(legend, "缓存读取", TrendChart.CachedBrush);
+        AddLegend(legend, "输出", TrendChart.OutputBrush);
         Grid.SetRow(legend, 2);
         layout.Children.Add(legend);
         trendChart.Margin = new Thickness(-4, 0, 0, -2);
@@ -287,9 +318,9 @@ internal sealed class Dashboard
         return panel;
     }
 
-    private static Border BuildListPanel(string title, string description, StackPanel rows)
+    private static Border BuildListPanel(string title, string description, StackPanel rows, int icon)
     {
-        var panel = Panel(title);
+        var panel = Panel(title, icon);
         var layout = (Grid)panel.Child;
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -312,17 +343,23 @@ internal sealed class Dashboard
         return panel;
     }
 
-    private static Border Panel(string title)
+    private static Border Panel(string title, int icon)
     {
-        var layout = new Grid { Margin = new Thickness(18) };
+        var layout = new Grid { Margin = new Thickness(16) };
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        layout.Children.Add(new TextBlock {
+        var heading = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
+        var glyph = Glyph(icon, 17, SecondaryBrush);
+        glyph.Margin = new Thickness(0, 0, 8, 0);
+        DockPanel.SetDock(glyph, Dock.Left);
+        heading.Children.Add(glyph);
+        heading.Children.Add(new TextBlock {
             Text = title,
             FontSize = 15,
             FontWeight = FontWeights.SemiBold,
             Foreground = TextBrush,
-            Margin = new Thickness(0, 0, 0, 5)
+            VerticalAlignment = VerticalAlignment.Center
         });
+        layout.Children.Add(heading);
         var card = new Border {
             Background = PanelBrush,
             BorderBrush = LineBrush,
@@ -331,6 +368,13 @@ internal sealed class Dashboard
             Child = layout
         };
         return card;
+    }
+
+    private static StatusGlyph Glyph(int index, double size, Brush color)
+    {
+        var glyph = new StatusGlyph(index, size) { HorizontalAlignment = HorizontalAlignment.Center };
+        glyph.Update(color, null);
+        return glyph;
     }
 
     private static void AddLegend(Panel parent, string text, Brush color)
@@ -380,7 +424,7 @@ internal sealed class Dashboard
                                     <Thumb>
                                         <Thumb.Template>
                                             <ControlTemplate TargetType='Thumb'>
-                                                <Border Background='#52617F' CornerRadius='3' Margin='1,0'/>
+                                                <Border Background='#555B68' CornerRadius='3' Margin='1,0'/>
                                             </ControlTemplate>
                                         </Thumb.Template>
                                     </Thumb>
@@ -541,8 +585,9 @@ internal sealed class Dashboard
         List<UsageRecord> filtered = FilteredRecords();
         UsageTotals totals = UsageTotals.From(filtered);
         long totalTokens = UsageHistory.AddNonnegative(totals.Input, totals.Output);
-        SetMetric(0, totalTokens.ToString("N0", CultureInfo.CurrentCulture),
+        SetMetric(0, totalTokens >= 100000000 ? Compact(totalTokens) : totalTokens.ToString("N0", CultureInfo.CurrentCulture),
             "输入 " + Compact(totals.Input) + " · 输出 " + Compact(totals.Output));
+        metricValues[0].ToolTip = totalTokens.ToString("N0", CultureInfo.CurrentCulture) + " tok";
         metricCaptions[0].ToolTip = string.Format(CultureInfo.CurrentCulture, "输入 {0:N0} · 输出 {1:N0}", totals.Input, totals.Output);
         SetMetric(1, totals.Count.ToString("N0", CultureInfo.CurrentCulture), "Codex Responses 请求");
         SetMetric(2, FormatRate(totals.Rate), "输出 Token ÷ 请求耗时");
@@ -581,7 +626,8 @@ internal sealed class Dashboard
                 DateTime date = first.AddDays(day);
                 UsageTotals total;
                 if (!daily.TryGetValue(date, out total)) total = new UsageTotals();
-                periods.Add(ChartPeriod.From(date.ToString("MM/dd", CultureInfo.CurrentCulture), total));
+                periods.Add(ChartPeriod.From(date.ToString("MM/dd", CultureInfo.CurrentCulture), total,
+                    date.ToString("yyyy/MM/dd", CultureInfo.CurrentCulture)));
             }
             return periods;
         }
@@ -592,7 +638,8 @@ internal sealed class Dashboard
         {
             return records.GroupBy(record => new DateTime(record.Time.Year, record.Time.Month, 1))
                 .OrderBy(group => group.Key)
-                .Select(group => ChartPeriod.From(group.Key.ToString("yy/MM", CultureInfo.CurrentCulture), TotalFor(group)))
+                .Select(group => ChartPeriod.From(group.Key.ToString("yy/MM", CultureInfo.CurrentCulture), TotalFor(group),
+                    group.Key.ToString("yyyy/MM", CultureInfo.CurrentCulture)))
                 .ToList();
         }
         var allDaily = records.GroupBy(record => record.Time.Date).ToDictionary(group => group.Key, TotalFor);
@@ -601,7 +648,8 @@ internal sealed class Dashboard
         {
             UsageTotals total;
             if (!allDaily.TryGetValue(day, out total)) total = new UsageTotals();
-            result.Add(ChartPeriod.From(day.ToString("MM/dd", CultureInfo.CurrentCulture), total));
+            result.Add(ChartPeriod.From(day.ToString("MM/dd", CultureInfo.CurrentCulture), total,
+                day.ToString("yyyy/MM/dd", CultureInfo.CurrentCulture)));
         }
         return result;
     }
@@ -753,6 +801,7 @@ internal sealed class Dashboard
     private void SetMetric(int index, string value, string caption)
     {
         metricValues[index].Text = value;
+        metricValues[index].ToolTip = value;
         metricCaptions[index].Text = caption;
     }
 
@@ -823,111 +872,5 @@ internal sealed class Dashboard
             Name = name;
             Tokens = tokens;
         }
-    }
-}
-
-internal sealed class ChartPeriod
-{
-    internal readonly string Label;
-    internal readonly long UncachedInput;
-    internal readonly long CachedInput;
-    internal readonly long Output;
-
-    private ChartPeriod(string label, long uncachedInput, long cachedInput, long output)
-    {
-        Label = label;
-        UncachedInput = uncachedInput;
-        CachedInput = cachedInput;
-        Output = output;
-    }
-
-    internal static ChartPeriod From(string label, UsageTotals total)
-    {
-        long cached = Math.Max(0, Math.Min(total.Input, total.Cached));
-        return new ChartPeriod(label, total.Input - cached, cached, total.Output);
-    }
-}
-
-internal sealed class TrendChart : FrameworkElement
-{
-    private static readonly Brush GridBrush = new SolidColorBrush(Color.FromArgb(36, 157, 168, 191));
-    private static readonly Brush LabelBrush = new SolidColorBrush(Color.FromRgb(144, 157, 183));
-    internal static readonly Brush UncachedBrush = new SolidColorBrush(Color.FromRgb(104, 124, 162));
-    private static readonly Brush CachedBrush = new SolidColorBrush(Color.FromRgb(73, 209, 193));
-    private static readonly Brush OutputBrush = new SolidColorBrush(Color.FromRgb(167, 139, 250));
-    private IList<ChartPeriod> periods = new List<ChartPeriod>();
-
-    internal IList<ChartPeriod> Periods
-    {
-        get { return periods; }
-        set { periods = value ?? new List<ChartPeriod>(); }
-    }
-
-    protected override void OnRender(DrawingContext drawingContext)
-    {
-        base.OnRender(drawingContext);
-        double width = ActualWidth;
-        double height = ActualHeight;
-        if (width < 100 || height < 100)
-            return;
-        double left = 48, right = 18, top = 14, bottom = 28;
-        double plotWidth = Math.Max(1, width - left - right);
-        double plotHeight = Math.Max(1, height - top - bottom);
-        long maximum = periods.Count == 0 ? 0 : periods.Max(period =>
-            UsageHistory.AddNonnegative(period.UncachedInput + period.CachedInput, period.Output));
-        if (maximum == 0)
-        {
-            DrawText(drawingContext, "所选范围暂无用量记录", 12, LabelBrush,
-                new Point(width / 2, height / 2 - 8), 180, true);
-            return;
-        }
-        double scale = Math.Pow(10, Math.Floor(Math.Log10(maximum)));
-        double roundedMaximum = Math.Ceiling(maximum / scale) * scale;
-        for (int line = 0; line <= 4; line++)
-        {
-            double ratio = line / 4.0;
-            double y = top + plotHeight * (1 - ratio);
-            drawingContext.DrawLine(new Pen(GridBrush, 1), new Point(left, y), new Point(left + plotWidth, y));
-            DrawText(drawingContext, Dashboard.Compact((long)(roundedMaximum * ratio)), 11, LabelBrush,
-                new Point(0, y - 7), 40);
-        }
-        double step = plotWidth / periods.Count;
-        double barWidth = Math.Min(32, step * 0.56);
-        int labelStride = Math.Max(1, (int)Math.Ceiling(48 / step));
-        for (int index = 0; index < periods.Count; index++)
-        {
-            ChartPeriod period = periods[index];
-            double x = left + step * index + (step - barWidth) / 2;
-            double currentY = top + plotHeight;
-            DrawSegment(drawingContext, x, barWidth, ref currentY, plotHeight, period.UncachedInput, roundedMaximum, UncachedBrush);
-            DrawSegment(drawingContext, x, barWidth, ref currentY, plotHeight, period.CachedInput, roundedMaximum, CachedBrush);
-            DrawSegment(drawingContext, x, barWidth, ref currentY, plotHeight, period.Output, roundedMaximum, OutputBrush);
-            if ((periods.Count - 1 - index) % labelStride == 0)
-            {
-                DrawText(drawingContext, period.Label, 11, LabelBrush,
-                    new Point(x + barWidth / 2, top + plotHeight + 8), 46, true);
-            }
-        }
-    }
-
-    private static void DrawSegment(DrawingContext context, double x, double width, ref double y,
-        double plotHeight, long value, double maximum, Brush color)
-    {
-        if (value <= 0)
-            return;
-        double segmentHeight = Math.Max(1, plotHeight * value / maximum);
-        y -= segmentHeight;
-        context.DrawRoundedRectangle(color, null, new Rect(x, y, width, segmentHeight), 2, 2);
-    }
-
-    private void DrawText(DrawingContext context, string text, double size, Brush color, Point origin, double maxWidth, bool centered = false)
-    {
-        var formatted = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-            new Typeface("Segoe UI"), size, color, VisualTreeHelper.GetDpi(this).PixelsPerDip);
-        if (formatted.Width > maxWidth)
-            formatted.MaxTextWidth = maxWidth;
-        if (centered)
-            origin.X -= formatted.Width / 2;
-        context.DrawText(formatted, origin);
     }
 }

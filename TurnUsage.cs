@@ -54,7 +54,8 @@ internal sealed class TurnUsageReader
             Reset(turn);
         try
         {
-            using (var stream = new FileStream(turn.RolloutPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var stream = new FileStream(NormalizeRolloutPath(turn.RolloutPath), FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete))
             {
                 long end = Math.Min(stream.Length, turn.RolloutEndOffset ?? long.MaxValue);
                 if (position > end)
@@ -76,6 +77,18 @@ internal sealed class TurnUsageReader
         catch (NotSupportedException) { }
         catch (ArgumentException) { }
         return usage.Snapshot();
+    }
+
+    private static string NormalizeRolloutPath(string path)
+    {
+        // Codex stores extended Windows paths; the Framework's legacy path parser rejects their prefix.
+        if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+            return @"\\" + path.Substring(8);
+        if (path.Length >= 7 && path.StartsWith(@"\\?\", StringComparison.Ordinal)
+            && ((path[4] >= 'A' && path[4] <= 'Z') || (path[4] >= 'a' && path[4] <= 'z'))
+            && path[5] == ':' && path[6] == '\\')
+            return path.Substring(4);
+        return path;
     }
 
     private void Reset(ChatTurn turn)

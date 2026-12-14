@@ -16,7 +16,7 @@ internal static class Tests
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
         Action[] tests = { SelectsLatestValidRequestForChat, UsesNativeSessionId, ComputesStreamRate,
             IncludesTimedReasoning, HandlesBufferedReplies, LabelsMissingStreamTiming, HandlesPartialLines,
-            FormatsUsageRowAndDetails, KeepsUnknownValuesDistinctFromZero, PinsBadgeInsideBottomEdge, CentersWithinChatPane,
+            FormatsUsageRowAndDetails, KeepsUnknownValuesDistinctFromZero, DocksBadgeOutsideHost, CentersWithinChatPane,
             TurnUsageTests.Run, StatusStripTests.Run };
         foreach (Action test in tests)
         {
@@ -165,14 +165,61 @@ internal static class Tests
         Equal("—", Array.Find(view.Items[2].Details, entry => entry.Key == "已计时轮次").Value);
     }
 
-    private static void PinsBadgeInsideBottomEdge()
+    private static void DocksBadgeOutsideHost()
     {
-        var client = new Rectangle(-1600, 120, 1410, 800);
-        var badge = new Size(156, 27);
-        Rectangle placement = BadgePlacement.BottomOf(client, badge, 144);
-        Equal(true, client.Contains(placement));
-        Equal(client.Bottom - 9, placement.Bottom);
-        Equal(placement, BadgePlacement.BottomOf(new Rectangle(-1600, 220, 1410, 700), badge, 144));
+        var workArea = new Rectangle(-1920, 0, 3840, 1080);
+        var host = new Rectangle(-1600, 120, 1410, 800);
+        var badge = new Size(480, 28);
+        Rectangle placement;
+        Equal(true, OverlayPlacement.TryPlace(host, workArea, badge, 96, null, out placement));
+        Equal(new Rectangle(host.Right - badge.Width, host.Bottom + 8, badge.Width, badge.Height), placement);
+        Equal(true, workArea.Contains(placement));
+        Equal(false, placement.IntersectsWith(host));
+
+        var highDpiHost = new Rectangle(200, 100, 1000, 700);
+        var highDpiArea = new Rectangle(0, 0, 1920, 1080);
+        var highDpiBadge = new Size(720, 42);
+        Equal(true, OverlayPlacement.TryPlace(highDpiHost, highDpiArea, highDpiBadge, 144, null, out placement));
+        Equal(new Rectangle(highDpiHost.Right - highDpiBadge.Width,
+            highDpiHost.Bottom + BadgePlacement.Scale(8, 144), highDpiBadge.Width, highDpiBadge.Height), placement);
+        Equal(false, placement.IntersectsWith(highDpiHost));
+        Equal(true, highDpiArea.Contains(placement));
+
+        var bottomHost = new Rectangle(200, 500, 600, 490);
+        var smallArea = new Rectangle(0, 0, 1000, 1000);
+        Equal(true, OverlayPlacement.TryPlace(bottomHost, smallArea, badge, 96, null, out placement));
+        Equal(bottomHost.Top - 8 - badge.Height, placement.Top);
+        Equal(false, placement.IntersectsWith(bottomHost));
+
+        var fullWidthHost = new Rectangle(smallArea.Left, 100, smallArea.Width, 600);
+        Equal(true, OverlayPlacement.TryPlace(fullWidthHost, smallArea, badge, 96, null, out placement));
+        Equal(new Rectangle(smallArea.Right - badge.Width - 6, fullWidthHost.Bottom + 8,
+            badge.Width, badge.Height), placement);
+        Equal(false, placement.IntersectsWith(fullWidthHost));
+        Equal(true, smallArea.Contains(placement));
+
+        var fullHeightHost = new Rectangle(100, smallArea.Top, 300, smallArea.Height);
+        Equal(true, OverlayPlacement.TryPlace(fullHeightHost, smallArea, badge, 96, null, out placement));
+        Equal(new Rectangle(fullHeightHost.Right + 8, smallArea.Bottom - badge.Height - 6,
+            badge.Width, badge.Height), placement);
+        Equal(false, placement.IntersectsWith(fullHeightHost));
+        Equal(true, smallArea.Contains(placement));
+
+        Equal(false, OverlayPlacement.TryPlace(workArea, workArea,
+            badge, 96, null, out placement));
+        Equal(Rectangle.Empty, placement);
+
+        Rectangle desired = new Rectangle(2200, 1200, badge.Width, badge.Height);
+        Rectangle clamped = OverlayPlacement.Clamp(desired, workArea, 96);
+        Equal(new Rectangle(workArea.Right - badge.Width - 6, workArea.Bottom - badge.Height - 6,
+            badge.Width, badge.Height), clamped);
+        Point offset = OverlayPlacement.OffsetFrom(host, new Rectangle(-1000, 400, badge.Width, badge.Height), 96);
+        Equal(new Point(600, 280), offset);
+        var manual = new DockPosition(null);
+        manual.Save(offset);
+        Equal(offset, manual.Offset.Value);
+        Equal(true, OverlayPlacement.TryPlace(host, workArea, badge, 96, manual.Offset, out placement));
+        Equal(new Rectangle(-1000, 400, badge.Width, badge.Height), placement);
     }
 
     private static void CentersWithinChatPane()
@@ -190,7 +237,8 @@ internal static class Tests
         var fixture = new Rectangle(SystemInformation.VirtualScreen.Right + 80, 80, 840, 450);
         using (var strip = new StatusStripWindow())
         {
-            strip.Present(fixture, 96, live, false);
+            var workArea = new Rectangle(fixture.Left - 40, 0, 1000, 1000);
+            strip.Present(fixture, 96, live, false, workArea, fixture);
             Equal(true, strip.Visible);
             strip.Hide();
             Equal(false, strip.Visible);

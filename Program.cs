@@ -168,12 +168,13 @@ internal sealed class LocalStats
 internal sealed class OverlayContext : ApplicationContext
 {
     private readonly DesktopWindow desktop = new DesktopWindow();
-    private readonly StatusStripWindow strip = new StatusStripWindow();
+    private readonly StatusStripWindow strip = new StatusStripWindow(DockPosition.LoadDefault());
     private readonly Timer timer = new Timer { Interval = 200 };
     private readonly ContextMenuStrip menu = new ContextMenuStrip();
     private readonly ToolStripMenuItem autoFollowItem = new ToolStripMenuItem("自动跟随");
     private readonly ToolStripMenuItem fixedSessionItem = new ToolStripMenuItem("固定会话");
     private readonly ToolStripMenuItem overlayItem = new ToolStripMenuItem("显示状态栏");
+    private readonly ToolStripMenuItem[] statusItems = new ToolStripMenuItem[4];
     private readonly NotifyIcon tray;
     private readonly Icon trayIcon;
     private readonly LocalStats stats;
@@ -208,6 +209,18 @@ internal sealed class OverlayContext : ApplicationContext
         overlayItem.CheckedChanged += ToggleOverlay;
         menu.Items.Add(overlayItem);
 
+        menu.Items.Add("恢复状态栏自动位置", null, delegate {
+            strip.ResetPosition();
+            nextRefresh = DateTime.MinValue;
+        });
+
+        menu.Items.Add(new ToolStripSeparator());
+        for (int index = 0; index < statusItems.Length; index++)
+        {
+            statusItems[index] = new ToolStripMenuItem { Enabled = false };
+            menu.Items.Add(statusItems[index]);
+        }
+
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("退出 Magpie Lens", null, (sender, args) => ExitThread());
 
@@ -221,6 +234,7 @@ internal sealed class OverlayContext : ApplicationContext
         };
         tray.MouseClick += OpenFromTray;
         tray.MouseDoubleClick += OpenFromTray;
+        UpdateTrayStats();
 
         timer.Tick += OnTick;
         dashboard.Open();
@@ -273,6 +287,7 @@ internal sealed class OverlayContext : ApplicationContext
         pinVersion++;
         nextRefresh = DateTime.MinValue;
         view = StatusView.From(Guid.Empty, null, null, null, null);
+        UpdateTrayStats();
         strip.Hide();
         autoFollowItem.Checked = threadId == Guid.Empty;
         dashboard.SetPin(threadId);
@@ -292,6 +307,13 @@ internal sealed class OverlayContext : ApplicationContext
             dashboard.Open();
 
         CompleteRefresh();
+        if (pending == null && DateTime.UtcNow >= nextRefresh)
+        {
+            nextRefresh = DateTime.UtcNow.AddMilliseconds(1400);
+            Guid thread = pinnedThread;
+            pendingVersion = pinVersion;
+            pending = Task.Run(() => stats.Refresh(thread));
+        }
         Rectangle client;
         int dpi;
         if (!overlayItem.Checked || !desktop.TryGetForegroundClient(out client, out dpi))
@@ -300,14 +322,7 @@ internal sealed class OverlayContext : ApplicationContext
                 strip.Hide();
             return;
         }
-        if (pending == null && DateTime.UtcNow >= nextRefresh)
-        {
-            nextRefresh = DateTime.UtcNow.AddMilliseconds(1400);
-            Guid thread = pinnedThread;
-            pendingVersion = pinVersion;
-            pending = Task.Run(() => stats.Refresh(thread));
-        }
-        strip.Present(view.Layout.ChatArea(client, dpi), dpi, view, desktop.Dark);
+        strip.Present(view.Layout.ChatArea(client, dpi), dpi, view, desktop.Dark, desktop.WorkingArea, desktop.HostBounds);
     }
 
     private void CompleteRefresh()
@@ -315,10 +330,28 @@ internal sealed class OverlayContext : ApplicationContext
         if (pending == null || !pending.IsCompleted)
             return;
         if (pending.Status == TaskStatus.RanToCompletion && pendingVersion == pinVersion)
+        {
             view = pending.Result;
+            UpdateTrayStats();
+        }
         if (pending.IsFaulted)
             pending.Exception.Handle(error => true);
         pending = null;
+    }
+
+    private void UpdateTrayStats()
+    {
+        for (int index = 0; index < statusItems.Length; index++)
+            statusItems[index].Text = (view.Items[index].Title + " · " + view.Items[index].Caption).Replace("&", "&&");
+        tray.Text = "速度 " + TooltipPart(view.Items[0].Caption, 14) + "\n用量 " +
+            TooltipPart(view.Items[1].Caption.Replace(" tok · 缓存命中 ", " · "), 14) + "\n耗时 " +
+            TooltipPart(view.Items[2].Caption.Replace("总耗时 ", ""), 10) + "\n上下文 " + TooltipPart(view.Items[3].Caption, 6);
+    }
+
+    private static string TooltipPart(string value, int limit)
+    {
+        value = value ?? "—";
+        return value.Length <= limit ? value : value.Substring(0, limit - 1) + "…";
     }
 
     protected override void Dispose(bool disposing)
