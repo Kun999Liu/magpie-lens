@@ -17,7 +17,7 @@ internal static class Tests
         Action[] tests = { SelectsLatestValidRequestForChat, UsesNativeSessionId, ComputesStreamRate,
             IncludesTimedReasoning, HandlesBufferedReplies, LabelsMissingStreamTiming, HandlesPartialLines,
             FormatsUsageRowAndDetails, KeepsUnknownValuesDistinctFromZero, DocksBadgeOutsideHost, CentersWithinChatPane,
-            TurnUsageTests.Run, StatusStripTests.Run };
+            DiagnosesMissingDataSources, TurnUsageTests.Run, StatusStripTests.Run };
         foreach (Action test in tests)
         {
             try
@@ -163,6 +163,34 @@ internal static class Tests
         Equal("105 tok · 缓存命中 0.0%", view.Items[1].Caption);
         Equal<double?>(null, view.Items[3].Fraction);
         Equal("—", Array.Find(view.Items[2].Details, entry => entry.Key == "已计时轮次").Value);
+    }
+
+    private static void DiagnosesMissingDataSources()
+    {
+        string home = Path.Combine(Path.GetTempPath(), "MagpieHealthTests-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(home);
+        string previousHome = Environment.GetEnvironmentVariable("CODEX_HOME");
+        string previousSqliteHome = Environment.GetEnvironmentVariable("CODEX_SQLITE_HOME");
+        try
+        {
+            Environment.SetEnvironmentVariable("CODEX_HOME", home);
+            Environment.SetEnvironmentVariable("CODEX_SQLITE_HOME", home);
+            StatusView view = new LocalStats(Path.Combine(home, "missing-usage.jsonl")).Refresh();
+            if (view.Diagnostics == null)
+                throw new InvalidOperationException("StatusView has no diagnostic snapshot.");
+            Equal(DataSourceCondition.Missing, view.Diagnostics.UsageLog.Condition);
+            Equal(DataSourceCondition.Missing, view.Diagnostics.ChatDatabase.Condition);
+            Equal(DataSourceCondition.Waiting, view.Diagnostics.CurrentTurn.Condition);
+            Equal(true, view.Diagnostics.HasIssues);
+            Equal(true, view.Diagnostics.Details.Contains("未找到用量日志文件"));
+            Equal(true, view.Diagnostics.Summary.Contains("更新于 "));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("CODEX_HOME", previousHome);
+            Environment.SetEnvironmentVariable("CODEX_SQLITE_HOME", previousSqliteHome);
+            Directory.Delete(home, true);
+        }
     }
 
     private static void DocksBadgeOutsideHost()

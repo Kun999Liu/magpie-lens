@@ -16,10 +16,12 @@ internal static class TurnUsageTests
         try
         {
             ReadsCompletedAndLiveTurns(directory);
+            DiagnosesUnmatchedPinnedSession(directory);
             ReadsChatIdFromLegacySchema(directory);
             ReadsDistinctCallsAndContext(directory);
             ReadsExtendedPrefixRolloutPaths(directory);
             IgnoresUnsupportedPathNamespaces(directory);
+            ReportsMissingRolloutFiles(directory);
             TailsPartialWritesAndStopsAtNextTurn(directory);
             SkipsInvalidTimingWindows(directory);
             KeepsMissingMeasurementsUnknown(directory);
@@ -53,6 +55,9 @@ internal static class TurnUsageTests
             StatusView live = new LocalStats(ledger).Refresh();
             Equal(Thread, live.ChatId);
             Equal("均速 50 tok/s", live.Items[0].Caption);
+            Equal(DataSourceCondition.Ready, live.Diagnostics.UsageLog.Condition);
+            Equal(DataSourceCondition.Waiting, live.Diagnostics.ChatDatabase.Condition);
+            Equal(DataSourceCondition.Waiting, live.Diagnostics.CurrentTurn.Condition);
         }
         finally
         {
@@ -89,6 +94,33 @@ internal static class TurnUsageTests
         Equal(2, turn.CompletedTurns);
     }
 
+    private static void DiagnosesUnmatchedPinnedSession(string directory)
+    {
+        string previousSqlite = Environment.GetEnvironmentVariable("CODEX_SQLITE_HOME");
+        string previousHome = Environment.GetEnvironmentVariable("CODEX_HOME");
+        string previousThread = Environment.GetEnvironmentVariable("CODEX_THREAD_ID");
+        try
+        {
+            Environment.SetEnvironmentVariable("CODEX_SQLITE_HOME", directory);
+            Environment.SetEnvironmentVariable("CODEX_HOME", directory);
+            Environment.SetEnvironmentVariable("CODEX_THREAD_ID", null);
+            var stats = new LocalStats(Path.Combine(directory, "missing-usage.jsonl"));
+            StatusView matched = stats.Refresh(Thread);
+            Equal(DataSourceCondition.Ready, matched.Diagnostics.ChatDatabase.Condition);
+            Guid missingThread = new Guid("33333333-3333-4333-8333-333333333333");
+            StatusView unmatched = stats.Refresh(missingThread);
+            Equal(missingThread, unmatched.ChatId);
+            Equal(DataSourceCondition.Waiting, unmatched.Diagnostics.ChatDatabase.Condition);
+            Equal("数据库可读，尚未匹配会话", unmatched.Diagnostics.ChatDatabase.Description);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("CODEX_SQLITE_HOME", previousSqlite);
+            Environment.SetEnvironmentVariable("CODEX_HOME", previousHome);
+            Environment.SetEnvironmentVariable("CODEX_THREAD_ID", previousThread);
+        }
+    }
+
     private static void ReadsDistinctCallsAndContext(string directory)
     {
         string path = Path.Combine(directory, "turns.jsonl");
@@ -110,6 +142,7 @@ internal static class TurnUsageTests
         Equal(100L, usage.Output);
         Equal(380L, usage.ContextUsed);
         Equal(200000L, usage.ContextLimit);
+        Equal(DataSourceCondition.Ready, usage.SourceStatus.Condition);
         Equal(100.0 / 7.0, usage.Throughput);
         Equal(100L, reader.Read(turn).Output);
         TurnUsage following = reader.Read(Turn(path, "other", turn.RolloutEndOffset.Value));
@@ -171,6 +204,14 @@ internal static class TurnUsageTests
             Equal(null, usage.Input);
         }
         finally { Directory.SetCurrentDirectory(previousDirectory); }
+    }
+
+    private static void ReportsMissingRolloutFiles(string directory)
+    {
+        string path = Path.Combine(directory, "missing-rollout.jsonl");
+        TurnUsage usage = new TurnUsageReader().Read(Turn(path, "missing", 0));
+        Equal(DataSourceCondition.Missing, usage.SourceStatus.Condition);
+        Equal("找不到当前轮日志文件", usage.SourceStatus.Description);
     }
 
     private static void SkipsInvalidTimingWindows(string directory)

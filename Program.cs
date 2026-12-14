@@ -115,17 +115,21 @@ internal sealed class LocalStats
         }
         if (recent != null)
             lastTurn = recent;
-        TurnUsage tokens = lastTurn == null ? null : turnReader.Read(lastTurn);
-        StatusView result = StatusView.From(currentChat, ReadSpeed(), tokens,
+        TurnUsage tokens = lastTurn == null
+            ? new TurnUsage { SourceStatus = new DataSourceStatus("当前轮次", DataSourceCondition.Waiting, "尚未发现当前轮次") }
+            : turnReader.Read(lastTurn);
+        DataSourceStatus usageStatus;
+        UsageSample speed = ReadSpeed(out usageStatus);
+        StatusView result = StatusView.From(currentChat, speed, tokens,
             lastTurn == null ? null : lastTurn.CompletedSeconds, lastTurn == null ? null : lastTurn.CompletedTurns);
+        result.Diagnostics = new DataDiagnostics(usageStatus, chats.DiagnoseDatabase(recent != null),
+            tokens.SourceStatus, DateTime.Now);
         result.Layout = ComposerLayout.Read(shellStatePath, currentChat);
         return result;
     }
 
-    private UsageSample ReadSpeed()
+    private UsageSample ReadSpeed(out DataSourceStatus sourceStatus)
     {
-        if (currentChat == Guid.Empty)
-            return null;
         try
         {
             var file = new FileInfo(usagePath);
@@ -133,6 +137,12 @@ internal sealed class LocalStats
             {
                 lastLength = -1;
                 sample = null;
+                sourceStatus = new DataSourceStatus("Magpie 用量日志", DataSourceCondition.Missing, "未找到用量日志文件");
+                return null;
+            }
+            if (currentChat == Guid.Empty)
+            {
+                sourceStatus = new DataSourceStatus("Magpie 用量日志", DataSourceCondition.Waiting, "已找到日志，等待匹配 Codex 会话");
                 return null;
             }
             long length = file.Length;
@@ -143,10 +153,26 @@ internal sealed class LocalStats
                 lastLength = length;
                 lastWrite = write;
             }
+            sourceStatus = sample == null
+                ? new DataSourceStatus("Magpie 用量日志", DataSourceCondition.Waiting, "日志可读，当前会话暂无匹配请求")
+                : new DataSourceStatus("Magpie 用量日志", DataSourceCondition.Ready, "日志可读，当前会话有请求记录");
             return sample;
         }
-        catch (IOException) { return sample; }
-        catch (UnauthorizedAccessException) { return sample; }
+        catch (UnauthorizedAccessException)
+        {
+            sourceStatus = new DataSourceStatus("Magpie 用量日志", DataSourceCondition.Unavailable, "没有读取用量日志的权限");
+            return sample;
+        }
+        catch (IOException)
+        {
+            sourceStatus = new DataSourceStatus("Magpie 用量日志", DataSourceCondition.Unavailable, "读取用量日志失败，暂时保留上次数据");
+            return sample;
+        }
+        catch (ArgumentException)
+        {
+            sourceStatus = new DataSourceStatus("Magpie 用量日志", DataSourceCondition.Unavailable, "用量日志路径无效");
+            return sample;
+        }
     }
 
     private static string UserProfile()
@@ -288,6 +314,7 @@ internal sealed class OverlayContext : ApplicationContext
         nextRefresh = DateTime.MinValue;
         view = StatusView.From(Guid.Empty, null, null, null, null);
         UpdateTrayStats();
+        dashboard.SetDiagnostics(view.Diagnostics);
         strip.Hide();
         autoFollowItem.Checked = threadId == Guid.Empty;
         dashboard.SetPin(threadId);
@@ -333,6 +360,7 @@ internal sealed class OverlayContext : ApplicationContext
         {
             view = pending.Result;
             UpdateTrayStats();
+            dashboard.SetDiagnostics(view.Diagnostics);
         }
         if (pending.IsFaulted)
             pending.Exception.Handle(error => true);

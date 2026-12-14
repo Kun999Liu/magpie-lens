@@ -80,6 +80,37 @@ internal sealed class CodexChats
         return QueryNewest(ReadSession, limit, SessionQueries());
     }
 
+    internal DataSourceStatus DiagnoseDatabase(bool hasMatchedSession)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(home))
+                return new DataSourceStatus("Codex 会话库", DataSourceCondition.Missing, "数据库目录未配置");
+            string history = NewestDatabase("thread_history_");
+            string state = NewestDatabase("state_");
+            if (history == null || state == null)
+                return new DataSourceStatus("Codex 会话库", DataSourceCondition.Missing, "未找到会话数据库");
+            List<long?> probe = Query(history, state, statement => Integer(statement, 0), 1, "SELECT 1");
+            if (probe.Count == 0 || probe[0] != 1)
+                return new DataSourceStatus("Codex 会话库", DataSourceCondition.Unavailable, "数据库无法打开或查询");
+            return hasMatchedSession
+                ? new DataSourceStatus("Codex 会话库", DataSourceCondition.Ready, "数据库可读，已匹配会话")
+                : new DataSourceStatus("Codex 会话库", DataSourceCondition.Waiting, "数据库可读，尚未匹配会话");
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return new DataSourceStatus("Codex 会话库", DataSourceCondition.Unavailable, "没有读取数据库的权限");
+        }
+        catch (IOException)
+        {
+            return new DataSourceStatus("Codex 会话库", DataSourceCondition.Unavailable, "读取数据库目录失败");
+        }
+        catch (ArgumentException)
+        {
+            return new DataSourceStatus("Codex 会话库", DataSourceCondition.Unavailable, "数据库目录无效");
+        }
+    }
+
     private static string[] SessionQueries()
     {
         var queries = new List<string>();

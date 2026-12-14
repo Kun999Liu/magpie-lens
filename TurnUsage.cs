@@ -14,6 +14,7 @@ internal sealed class TurnUsage
     internal long? ContextUsed;
     internal long? ContextLimit;
     internal double? Throughput;
+    internal DataSourceStatus SourceStatus;
 
     internal TurnUsage Snapshot() { return (TurnUsage)MemberwiseClone(); }
 }
@@ -47,7 +48,7 @@ internal sealed class TurnUsageReader
             || !turn.RolloutOffset.HasValue || turn.RolloutOffset < 0)
         {
             active = null;
-            return new TurnUsage();
+            return new TurnUsage { SourceStatus = new DataSourceStatus("当前轮次", DataSourceCondition.Waiting, "尚未匹配到会话轮次") };
         }
         if (active == null || active.ThreadId != turn.ThreadId || active.TurnId != turn.TurnId
             || active.RolloutOffset != turn.RolloutOffset || !string.Equals(active.RolloutPath, turn.RolloutPath, StringComparison.OrdinalIgnoreCase))
@@ -71,11 +72,34 @@ internal sealed class TurnUsageReader
                     ReadAppended(stream, end);
                 }
             }
+            usage.SourceStatus = sawCount
+                ? new DataSourceStatus("当前轮次", DataSourceCondition.Ready, "Token 事件已读取")
+                : new DataSourceStatus("当前轮次", DataSourceCondition.Waiting, "日志可读，暂未发现 Token 事件");
         }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
-        catch (NotSupportedException) { }
-        catch (ArgumentException) { }
+        catch (FileNotFoundException)
+        {
+            usage.SourceStatus = new DataSourceStatus("当前轮次", DataSourceCondition.Missing, "找不到当前轮日志文件");
+        }
+        catch (DirectoryNotFoundException)
+        {
+            usage.SourceStatus = new DataSourceStatus("当前轮次", DataSourceCondition.Missing, "当前轮日志目录不存在");
+        }
+        catch (UnauthorizedAccessException)
+        {
+            usage.SourceStatus = new DataSourceStatus("当前轮次", DataSourceCondition.Unavailable, "没有读取当前轮日志的权限");
+        }
+        catch (NotSupportedException)
+        {
+            usage.SourceStatus = new DataSourceStatus("当前轮次", DataSourceCondition.Unavailable, "当前轮日志路径格式不受支持");
+        }
+        catch (ArgumentException)
+        {
+            usage.SourceStatus = new DataSourceStatus("当前轮次", DataSourceCondition.Unavailable, "当前轮日志路径无效");
+        }
+        catch (IOException)
+        {
+            usage.SourceStatus = new DataSourceStatus("当前轮次", DataSourceCondition.Unavailable, "读取当前轮日志失败");
+        }
         return usage.Snapshot();
     }
 
@@ -101,7 +125,9 @@ internal sealed class TurnUsageReader
         previousTime = null;
         previousOutput = null;
         timedSeconds = timedTokens = 0;
-        usage = new TurnUsage();
+        usage = new TurnUsage {
+            SourceStatus = new DataSourceStatus("当前轮次", DataSourceCondition.Waiting, "等待读取当前轮日志")
+        };
     }
 
     private void ReadAppended(FileStream stream, long end)

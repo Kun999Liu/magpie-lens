@@ -23,6 +23,7 @@ internal sealed class Dashboard
     private static readonly Brush AccentBrush = BrushColor("#AC9BFF");
     private static readonly Brush TealBrush = BrushColor("#55D6BC");
     private static readonly Brush MutedBrush = BrushColor("#9297A1");
+    private static readonly Brush WarningBrush = BrushColor("#F2B36D");
 
     private readonly string usagePath;
     private readonly CodexChats chats;
@@ -41,6 +42,7 @@ internal sealed class Dashboard
     private readonly int[] ranges = { 7, 30, 0 };
     private Task<DashboardSnapshot> pending;
     private DashboardSnapshot snapshot;
+    private DataDiagnostics diagnostics;
     private Guid filterThread;
     private Guid pinnedThread;
     private int selectedRange = 7;
@@ -77,6 +79,12 @@ internal sealed class Dashboard
     {
         pinnedThread = threadId;
         UpdatePinStatus();
+    }
+
+    internal void SetDiagnostics(DataDiagnostics value)
+    {
+        diagnostics = value;
+        UpdateFooter();
     }
 
     internal void Close()
@@ -555,7 +563,26 @@ internal sealed class Dashboard
             filterThread = Guid.Empty;
         UpdatePinStatus();
         UpdateDashboard();
-        message.Text = value.Error ?? string.Format(CultureInfo.CurrentCulture, "每 2 秒读取一次 · {0:N0} 条请求", value.Records.Count);
+        UpdateFooter();
+    }
+
+    private void UpdateFooter()
+    {
+        if (snapshot == null)
+            return;
+        if (diagnostics == null)
+        {
+            message.Text = snapshot.Error ?? string.Format(CultureInfo.CurrentCulture,
+                "每 2 秒读取一次 · {0:N0} 条请求 · 正在检查本轮数据", snapshot.Records.Count);
+            message.ToolTip = snapshot.Error;
+            message.Foreground = snapshot.Error == null ? MutedBrush : WarningBrush;
+            return;
+        }
+        message.Text = snapshot.Error ?? diagnostics.Summary;
+        message.ToolTip = (snapshot.Error == null ? string.Empty : snapshot.Error + "\n")
+            + diagnostics.Details + "\n用量记录：" + snapshot.Records.Count.ToString("N0", CultureInfo.CurrentCulture)
+            + " · 最近会话：" + snapshot.Sessions.Count.ToString("N0", CultureInfo.CurrentCulture);
+        message.Foreground = snapshot.Error != null || diagnostics.HasIssues ? WarningBrush : MutedBrush;
     }
 
     private void UpdatePinStatus()

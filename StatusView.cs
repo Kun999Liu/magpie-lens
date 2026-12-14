@@ -3,6 +3,84 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 
+internal enum DataSourceCondition
+{
+    Ready,
+    Waiting,
+    Missing,
+    Unavailable
+}
+
+internal sealed class DataSourceStatus
+{
+    internal readonly string Name;
+    internal readonly DataSourceCondition Condition;
+    internal readonly string Description;
+
+    internal DataSourceStatus(string name, DataSourceCondition condition, string description)
+    {
+        Name = name;
+        Condition = condition;
+        Description = description;
+    }
+}
+
+internal sealed class DataDiagnostics
+{
+    internal readonly DataSourceStatus UsageLog;
+    internal readonly DataSourceStatus ChatDatabase;
+    internal readonly DataSourceStatus CurrentTurn;
+    internal readonly DateTime UpdatedAt;
+
+    internal DataDiagnostics(DataSourceStatus usageLog, DataSourceStatus chatDatabase,
+        DataSourceStatus currentTurn, DateTime updatedAt)
+    {
+        UsageLog = usageLog;
+        ChatDatabase = chatDatabase;
+        CurrentTurn = currentTurn;
+        UpdatedAt = updatedAt;
+    }
+
+    internal bool HasIssues
+    {
+        get
+        {
+            return HasIssue(UsageLog) || HasIssue(ChatDatabase) || HasIssue(CurrentTurn);
+        }
+    }
+
+    internal string Summary
+    {
+        get
+        {
+            return (UsageLog == null ? "日志状态未知" : UsageLog.Description)
+                + " · " + (ChatDatabase == null ? "会话库状态未知" : ChatDatabase.Description)
+                + " · " + (CurrentTurn == null ? "本轮状态未知" : CurrentTurn.Description)
+                + " · 更新于 " + UpdatedAt.ToString("HH:mm:ss", CultureInfo.CurrentCulture);
+        }
+    }
+
+    internal string Details
+    {
+        get
+        {
+            return Format(UsageLog) + "\n" + Format(ChatDatabase) + "\n" + Format(CurrentTurn)
+                + "\n最近检查：" + UpdatedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.CurrentCulture);
+        }
+    }
+
+    private static bool HasIssue(DataSourceStatus status)
+    {
+        return status != null && (status.Condition == DataSourceCondition.Missing
+            || status.Condition == DataSourceCondition.Unavailable);
+    }
+
+    private static string Format(DataSourceStatus status)
+    {
+        return status == null ? "数据源：状态未知" : status.Name + "：" + status.Description;
+    }
+}
+
 internal sealed class StatusItem
 {
     internal readonly string Caption;
@@ -26,6 +104,7 @@ internal sealed class StatusView
     internal readonly Guid ChatId;
     internal readonly StatusItem[] Items;
     internal ComposerLayout Layout = ComposerLayout.Unspecified;
+    internal DataDiagnostics Diagnostics;
     private const string Missing = "—";
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
